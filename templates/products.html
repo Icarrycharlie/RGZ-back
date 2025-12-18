@@ -1,0 +1,383 @@
+{% extends "layout.html" %}
+
+{% block title %}Управление товарами{% endblock %}
+
+{% block content %}
+<div class="products-page">
+    <div class="page-header">
+        <h2><i class="fas fa-box"></i> Управление товарами</h2>
+        <button onclick="showAddProductModal()" class="btn btn-primary">
+            <i class="fas fa-plus"></i> Добавить товар
+        </button>
+    </div>
+    
+    <div class="controls">
+        <input type="text" id="searchProduct" placeholder="Поиск товара..." 
+               oninput="filterProducts()">
+        <select id="categoryFilter" onchange="filterProducts()">
+            <option value="">Все категории</option>
+            <option value="Холодильники">Холодильники</option>
+            <option value="Стиральные машины">Стиральные машины</option>
+            <option value="Посудомойки">Посудомойки</option>
+            <option value="Микроволновки">Микроволновки</option>
+            <option value="Плиты">Плиты</option>
+            <option value="Вытяжки">Вытяжки</option>
+            <option value="Кофемашины">Кофемашины</option>
+            <option value="Блендеры">Блендеры</option>
+            <option value="Чайники">Чайники</option>
+            <option value="Мультиварки">Мультиварки</option>
+            <option value="Пылесосы">Пылесосы</option>
+            <option value="Кондиционеры">Кондиционеры</option>
+            <option value="Обогреватели">Обогреватели</option>
+            <option value="Утюги">Утюги</option>
+            <option value="Фены">Фены</option>
+        </select>
+    </div>
+    
+    <div class="products-grid" id="productsContainer">
+        <!-- Товары будут загружены через JavaScript -->
+    </div>
+    
+    <div class="pagination">
+        <button id="prevPage" onclick="changePage(-1)" disabled>
+            <i class="fas fa-chevron-left"></i> Назад
+        </button>
+        <span id="pageInfo">Страница 1</span>
+        <button id="nextPage" onclick="changePage(1)" disabled>
+            Вперед <i class="fas fa-chevron-right"></i>
+        </button>
+    </div>
+</div>
+
+<!-- Модальное окно добавления/редактирования товара -->
+<div id="addProductModal" class="modal" style="display: none;">
+    <div class="modal-content wide">
+        <h3 id="modalTitle"><i class="fas fa-plus-circle"></i> Добавить/Обновить товар</h3>
+        <form id="addProductForm">
+            <input type="hidden" id="productId" value="">
+            
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="article">Артикул *</label>
+                    <input type="text" id="article" required 
+                           placeholder="Например: ART-001">
+                </div>
+                <div class="form-group">
+                    <label for="productName">Название *</label>
+                    <input type="text" id="productName" required 
+                           placeholder="Например: Холодильник Samsung">
+                </div>
+            </div>
+            
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="quantity">Количество *</label>
+                    <input type="number" id="quantity" required min="0" 
+                           placeholder="0" value="0">
+                </div>
+                <div class="form-group">
+                    <label for="price">Цена *</label>
+                    <input type="number" id="price" required min="0.01" step="0.01" 
+                           placeholder="0.00" value="0.00">
+                </div>
+            </div>
+            
+            <div class="form-group">
+                <label for="category">Категория</label>
+                <select id="category">
+                    <option value="">Выберите категорию</option>
+                    <option value="Холодильники">Холодильники</option>
+                    <option value="Стиральные машины">Стиральные машины</option>
+                    <option value="Посудомойки">Посудомойки</option>
+                    <option value="Микроволновки">Микроволновки</option>
+                    <option value="Плиты">Плиты</option>
+                    <option value="Вытяжки">Вытяжки</option>
+                    <option value="Кофемашины">Кофемашины</option>
+                    <option value="Блендеры">Блендеры</option>
+                    <option value="Чайники">Чайники</option>
+                    <option value="Мультиварки">Мультиварки</option>
+                    <option value="Пылесосы">Пылесосы</option>
+                    <option value="Кондиционеры">Кондиционеры</option>
+                    <option value="Обогреватели">Обогреватели</option>
+                    <option value="Утюги">Утюги</option>
+                    <option value="Фены">Фены</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label for="description">Описание</label>
+                <textarea id="description" rows="3" 
+                          placeholder="Описание товара..."></textarea>
+            </div>
+            
+            <div class="form-buttons">
+                <button type="submit" class="btn btn-primary" id="submitButton">
+                    <i class="fas fa-save"></i> Сохранить
+                </button>
+                <button type="button" onclick="closeProductModal()" class="btn btn-secondary">
+                    <i class="fas fa-times"></i> Отмена
+                </button>
+            </div>
+        </form>
+        <div id="productMessage" class="message"></div>
+    </div>
+</div>
+
+<script>
+let currentPage = 1;
+let allProducts = [];
+let filteredProducts = [];
+
+async function loadProducts(page = 1) {
+    try {
+        const response = await fetch(`/api/products?page=${page}`);
+        const data = await response.json();
+        
+        allProducts = data.products;
+        filteredProducts = [...allProducts];
+        
+        displayProducts();
+        updatePagination(data);
+        
+    } catch (error) {
+        console.error('Error loading products:', error);
+        document.getElementById('productsContainer').innerHTML = 
+            '<p class="error">Ошибка загрузки товаров</p>';
+    }
+}
+
+function displayProducts() {
+    const container = document.getElementById('productsContainer');
+    
+    if (filteredProducts.length === 0) {
+        container.innerHTML = '<p class="no-data">Товары не найдены</p>';
+        return;
+    }
+    
+    container.innerHTML = filteredProducts.map(product => `
+        <div class="product-card">
+            <div class="product-header">
+                <h3>${product.name}</h3>
+                <span class="product-article">${product.article}</span>
+            </div>
+            <div class="product-details">
+                <p><i class="fas fa-box"></i> Количество: <strong>${product.quantity}</strong></p>
+                <p><i class="fas fa-tag"></i> Цена: <strong>${product.price.toFixed(2)} руб.</strong></p>
+                <p><i class="fas fa-folder"></i> Категория: ${product.category || 'Не указана'}</p>
+                ${product.description ? `<p class="description">${product.description}</p>` : ''}
+            </div>
+            <div class="product-actions">
+                <button onclick="addToCart(${product.id})" class="btn btn-primary">
+                    <i class="fas fa-cart-plus"></i> В корзину
+                </button>
+                <button onclick="showEditProductModal(${product.id})" class="btn btn-secondary">
+                    <i class="fas fa-edit"></i> Изменить
+                </button>
+                <button onclick="deleteProduct(${product.id})" class="btn btn-danger">
+                    <i class="fas fa-trash"></i> Удалить
+                </button>
+            </div>
+        </div>
+    `).join('');
+}
+
+function filterProducts() {
+    const searchTerm = document.getElementById('searchProduct').value.toLowerCase();
+    const category = document.getElementById('categoryFilter').value;
+    
+    filteredProducts = allProducts.filter(product => {
+        const matchesSearch = product.name.toLowerCase().includes(searchTerm) || 
+                             product.article.toLowerCase().includes(searchTerm);
+        const matchesCategory = !category || product.category === category;
+        return matchesSearch && matchesCategory;
+    });
+    
+    displayProducts();
+}
+
+function updatePagination(data) {
+    document.getElementById('pageInfo').textContent = 
+        `Страница ${data.page} из ${Math.ceil(data.total / data.per_page)}`;
+    
+    document.getElementById('prevPage').disabled = data.page === 1;
+    document.getElementById('nextPage').disabled = !data.has_next;
+    
+    currentPage = data.page;
+}
+
+function changePage(delta) {
+    loadProducts(currentPage + delta);
+}
+
+function showAddProductModal() {
+    // Сброс формы для добавления нового товара
+    document.getElementById('addProductForm').reset();
+    document.getElementById('productId').value = '';
+    document.getElementById('modalTitle').innerHTML = '<i class="fas fa-plus-circle"></i> Добавить товар';
+    document.getElementById('submitButton').innerHTML = '<i class="fas fa-save"></i> Сохранить';
+    document.getElementById('addProductModal').style.display = 'block';
+    document.getElementById('productMessage').textContent = '';
+}
+
+async function showEditProductModal(productId) {
+    try {
+        // Загружаем все товары (в текущей реализации нет отдельного endpoint для одного товара)
+        const response = await fetch(`/api/products?page=${currentPage}`);
+        const data = await response.json();
+        
+        const product = data.products.find(p => p.id === productId);
+        
+        if (!product) {
+            alert('Товар не найден');
+            return;
+        }
+        
+        // Заполняем форму данными товара
+        document.getElementById('productId').value = product.id;
+        document.getElementById('article').value = product.article;
+        document.getElementById('productName').value = product.name;
+        document.getElementById('quantity').value = product.quantity;
+        document.getElementById('price').value = product.price;
+        document.getElementById('category').value = product.category || '';
+        document.getElementById('description').value = product.description || '';
+        
+        // Меняем заголовок и кнопку
+        document.getElementById('modalTitle').innerHTML = '<i class="fas fa-edit"></i> Редактировать товар';
+        document.getElementById('submitButton').innerHTML = '<i class="fas fa-save"></i> Обновить';
+        
+        // Показываем модальное окно
+        document.getElementById('addProductModal').style.display = 'block';
+        document.getElementById('productMessage').textContent = '';
+        
+    } catch (error) {
+        console.error('Error loading product:', error);
+        alert('Ошибка загрузки данных товара');
+    }
+}
+
+function closeProductModal() {
+    document.getElementById('addProductModal').style.display = 'none';
+    document.getElementById('productMessage').textContent = '';
+}
+
+async function addToCart(productId) {
+    const quantity = prompt('Введите количество:', '1');
+    if (!quantity || isNaN(quantity) || parseInt(quantity) <= 0) {
+        alert('Введите корректное количество');
+        return;
+    }
+    
+    try {
+        const response = await fetch('/api/cart', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                product_id: productId,
+                quantity: parseInt(quantity)
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            alert('Товар добавлен в корзину');
+        } else {
+            alert('Ошибка: ' + data.message);
+        }
+    } catch (error) {
+        alert('Ошибка соединения с сервером');
+    }
+}
+
+async function deleteProduct(productId) {
+    if (!confirm('Вы уверены, что хотите удалить этот товар?')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch(`/api/products/${productId}`, {
+            method: 'DELETE'
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            alert('Товар удален');
+            loadProducts(currentPage);
+        } else {
+            alert('Ошибка удаления товара');
+        }
+    } catch (error) {
+        alert('Ошибка соединения с сервером');
+    }
+}
+
+// Обработчик отправки формы
+document.getElementById('addProductForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    
+    const productId = document.getElementById('productId').value;
+    const isEditMode = productId !== '';
+    
+    const productData = {
+        article: document.getElementById('article').value,
+        name: document.getElementById('productName').value,
+        quantity: parseInt(document.getElementById('quantity').value),
+        price: parseFloat(document.getElementById('price').value),
+        category: document.getElementById('category').value,
+        description: document.getElementById('description').value
+    };
+    
+    const messageDiv = document.getElementById('productMessage');
+    
+    try {
+        let url, method;
+        
+        if (isEditMode) {
+            // Редактирование существующего товара
+            url = `/api/products/${productId}`;
+            method = 'PUT';
+        } else {
+            // Добавление нового товара
+            url = '/api/products';
+            method = 'POST';
+        }
+        
+        const response = await fetch(url, {
+            method: method,
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(productData)
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            messageDiv.textContent = isEditMode 
+                ? 'Товар успешно обновлен' 
+                : 'Товар успешно сохранен';
+            messageDiv.className = 'message success';
+            
+            setTimeout(() => {
+                closeProductModal();
+                loadProducts(currentPage);
+            }, 1500);
+        } else {
+            messageDiv.textContent = data.errors ? data.errors.join(', ') : 
+                                    data.message ? data.message : 'Ошибка сохранения';
+            messageDiv.className = 'message error';
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        messageDiv.textContent = 'Ошибка соединения с сервером';
+        messageDiv.className = 'message error';
+    }
+});
+
+// Инициализация при загрузке страницы
+document.addEventListener('DOMContentLoaded', () => loadProducts(1));
+</script>
+{% endblock %}

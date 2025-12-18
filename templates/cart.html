@@ -1,0 +1,134 @@
+{% extends "layout.html" %}
+
+{% block title %}Корзина{% endblock %}
+
+{% block content %}
+<div class="cart-page">
+    <div class="page-header">
+        <h2><i class="fas fa-shopping-cart"></i> Корзина</h2>
+        <div class="cart-summary">
+            <p id="cartTotal">Итого: 0.00 руб.</p>
+            <button onclick="createOrder()" class="btn btn-success" id="createOrderBtn">
+                <i class="fas fa-check"></i> Создать накладную
+            </button>
+        </div>
+    </div>
+    
+    <div class="cart-items" id="cartItemsContainer">
+        <!-- Товары корзины будут загружены через JavaScript -->
+    </div>
+    
+    <div class="empty-cart" id="emptyCartMessage" style="display: none;">
+        <i class="fas fa-shopping-cart fa-3x"></i>
+        <h3>Корзина пуста</h3>
+        <p>Добавьте товары из каталога</p>
+        <a href="{{ url_for('products_page') }}" class="btn btn-primary">
+            <i class="fas fa-arrow-left"></i> Перейти к товарам
+        </a>
+    </div>
+</div>
+
+<script>
+async function loadCart() {
+    try {
+        const response = await fetch('/api/cart');
+        const data = await response.json();
+        
+        if (data.items && data.items.length > 0) {
+            displayCartItems(data.items);
+            document.getElementById('cartTotal').textContent = 
+                `Итого: ${data.total.toFixed(2)} руб.`;
+            document.getElementById('emptyCartMessage').style.display = 'none';
+            document.getElementById('cartItemsContainer').style.display = 'block';
+            document.getElementById('createOrderBtn').disabled = false;
+        } else {
+            document.getElementById('emptyCartMessage').style.display = 'block';
+            document.getElementById('cartItemsContainer').style.display = 'none';
+            document.getElementById('cartTotal').textContent = 'Итого: 0.00 руб.';
+            document.getElementById('createOrderBtn').disabled = true;
+        }
+    } catch (error) {
+        console.error('Error loading cart:', error);
+    }
+}
+
+function displayCartItems(items) {
+    const container = document.getElementById('cartItemsContainer');
+    
+    container.innerHTML = items.map(item => `
+        <div class="cart-item">
+            <div class="item-info">
+                <h3>${item.name}</h3>
+                <p class="article">Артикул: ${item.article}</p>
+                <p class="price">Цена: ${item.price.toFixed(2)} руб./шт.</p>
+            </div>
+            
+            <div class="item-quantity">
+                <p>Количество: <strong>${item.quantity}</strong></p>
+                <p>Доступно: ${item.available} шт.</p>
+            </div>
+            
+            <div class="item-total">
+                <p>Сумма: <strong>${item.total.toFixed(2)} руб.</strong></p>
+            </div>
+            
+            <div class="item-actions">
+                <button onclick="removeFromCart(${item.id})" class="btn btn-danger">
+                    <i class="fas fa-trash"></i> Удалить
+                </button>
+            </div>
+        </div>
+    `).join('');
+}
+
+async function removeFromCart(itemId) {
+    if (!confirm('Удалить товар из корзины?')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch(`/api/cart/${itemId}`, {
+            method: 'DELETE'
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            loadCart();
+        } else {
+            alert('Ошибка удаления товара');
+        }
+    } catch (error) {
+        alert('Ошибка соединения с сервером');
+    }
+}
+
+async function createOrder() {
+    if (!confirm('Создать накладную из товаров в корзине?')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch('/api/orders', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            }
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            alert(`Накладная создана!\nНомер: ${data.order_number}\nСумма: ${data.total_amount.toFixed(2)} руб.`);
+            window.location.href = '/orders';
+        } else {
+            alert('Ошибка: ' + data.message);
+        }
+    } catch (error) {
+        alert('Ошибка соединения с сервером');
+    }
+}
+
+document.addEventListener('DOMContentLoaded', loadCart);
+</script>
+{% endblock %}

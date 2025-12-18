@@ -1,0 +1,127 @@
+{% extends "layout.html" %}
+
+{% block title %}Заказы{% endblock %}
+
+{% block content %}
+<div class="orders-page">
+    <div class="page-header">
+        <h2><i class="fas fa-clipboard-list"></i> Заказы</h2>
+    </div>
+    
+    <div class="orders-list" id="ordersContainer">
+        <!-- Заказы будут загружены через JavaScript -->
+    </div>
+    
+    <div class="pagination">
+        <button id="prevOrderPage" onclick="changeOrderPage(-1)" disabled>
+            <i class="fas fa-chevron-left"></i> Назад
+        </button>
+        <span id="orderPageInfo">Страница 1</span>
+        <button id="nextOrderPage" onclick="changeOrderPage(1)" disabled>
+            Вперед <i class="fas fa-chevron-right"></i>
+        </button>
+    </div>
+</div>
+
+<script>
+let currentOrderPage = 1;
+let ordersData = {};
+
+async function loadOrders(page = 1) {
+    try {
+        const response = await fetch(`/api/orders?page=${page}`);
+        ordersData = await response.json();
+        
+        displayOrders();
+        updateOrderPagination();
+        
+    } catch (error) {
+        console.error('Error loading orders:', error);
+        document.getElementById('ordersContainer').innerHTML = 
+            '<p class="error">Ошибка загрузки заказов</p>';
+    }
+}
+
+function displayOrders() {
+    const container = document.getElementById('ordersContainer');
+    
+    if (ordersData.orders.length === 0) {
+        container.innerHTML = '<p class="no-data">Заказы не найдены</p>';
+        return;
+    }
+    
+    container.innerHTML = ordersData.orders.map(order => `
+        <div class="order-card ${order.status === 'оплачен' ? 'paid' : 'unpaid'}">
+            <div class="order-header">
+                <h3>Заказ #${order.order_number}</h3>
+                <span class="order-status ${order.status === 'оплачен' ? 'status-paid' : 'status-unpaid'}">
+                    ${order.status === 'оплачен' ? 'Оплачен' : 'Неоплачен'}
+                </span>
+            </div>
+            
+            <div class="order-info">
+                <p><i class="far fa-calendar"></i> Дата: ${new Date(order.created_at).toLocaleString()}</p>
+                <p><i class="fas fa-user"></i> Клиент: ${order.username || 'Система'}</p>
+                <p><i class="fas fa-receipt"></i> Сумма: <strong>${order.total_amount.toFixed(2)} руб.</strong></p>
+            </div>
+            
+            <div class="order-items">
+                <h4><i class="fas fa-box"></i> Товары:</h4>
+                <ul>
+                    ${order.items.map(item => `
+                        <li>${item.name} (${item.article}) - ${item.quantity} шт. × ${item.price.toFixed(2)} руб.</li>
+                    `).join('')}
+                </ul>
+            </div>
+            
+            ${order.status === 'неоплачен' ? `
+                <div class="order-actions">
+                    <button onclick="markAsPaid(${order.id})" class="btn btn-success">
+                        <i class="fas fa-check"></i> Отметить оплаченным
+                    </button>
+                </div>
+            ` : ''}
+        </div>
+    `).join('');
+}
+
+function updateOrderPagination() {
+    document.getElementById('orderPageInfo').textContent = 
+        `Страница ${ordersData.page} из ${Math.ceil(ordersData.total / ordersData.per_page)}`;
+    
+    document.getElementById('prevOrderPage').disabled = ordersData.page === 1;
+    document.getElementById('nextOrderPage').disabled = !ordersData.has_next;
+    
+    currentOrderPage = ordersData.page;
+}
+
+function changeOrderPage(delta) {
+    loadOrders(currentOrderPage + delta);
+}
+
+async function markAsPaid(orderId) {
+    if (!confirm('Отметить заказ как оплаченный?')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch(`/api/orders/${orderId}/pay`, {
+            method: 'PUT'
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            alert('Заказ отмечен как оплаченный');
+            loadOrders(currentOrderPage);
+        } else {
+            alert('Ошибка: ' + data.message);
+        }
+    } catch (error) {
+        alert('Ошибка соединения с сервером');
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => loadOrders(1));
+</script>
+{% endblock %}

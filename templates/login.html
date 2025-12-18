@@ -1,0 +1,81 @@
+{% extends "layout.html" %}
+
+{% block title %}Вход в систему{% endblock %}
+
+{% block content %}
+<div class="login-container">
+    <div class="login-card">
+        <h2><i class="fas fa-sign-in-alt"></i> Вход в систему</h2>
+        <p class="login-subtitle">Система управления складом бытовой техники</p>
+        
+        <form id="loginForm">
+            <div class="form-group">
+                <label for="username"><i class="fas fa-user"></i> Логин:</label>
+                <input type="text" id="username" name="username" required 
+                       placeholder="Введите логин" pattern="[A-Za-z0-9@.+\-_]+"
+                       title="Только латинские буквы, цифры и @ . + - _">
+            </div>
+            
+            <div class="form-group">
+                <label for="password"><i class="fas fa-lock"></i> Пароль:</label>
+                <input type="password" id="password" name="password" required 
+                       placeholder="Введите пароль" pattern="[A-Za-z0-9!@#$%^&*()_+\-=\[\]{};:,.<>/?]+"
+                       title="Только латинские буквы, цифры и спецсимволы">
+            </div>
+            
+            <div class="form-group">
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-sign-in-alt"></i> Войти
+                </button>
+            </div>
+        </form>
+        
+        <div class="login-info">
+            <h3><i class="fas fa-info-circle"></i> Тестовые данные:</h3>
+            <p><strong>Логин:</strong> admin</p>
+            <p><strong>Пароль:</strong> Admin123!</p>
+        </div>
+        
+        <div id="loginMessage" class="message"></div>
+    </div>
+</div>
+
+<script>
+document.getElementById('loginForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    
+    const username = document.getElementById('username').value;
+    const password = document.getElementById('password').value;
+    const messageDiv = document.getElementById('loginMessage');
+    
+    messageDiv.textContent = '';
+    messageDiv.className = 'message';
+    
+    try {
+        const response = await fetch('/api/login', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ username, password })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            messageDiv.textContent = 'Успешный вход! Перенаправление...';
+            messageDiv.className = 'message success';
+            setTimeout(() => {
+                window.location.href = '/dashboard';
+            }, 1000);
+        } else {
+            messageDiv.textContent = data.message;
+            messageDiv.className = 'message error';
+        }
+    } catch (error) {
+        messageDiv.textContent = 'Ошибка соединения с сервером';
+        messageDiv.className = 'message error';
+    }
+});
+</script>
+{% endblock %}
